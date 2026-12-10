@@ -1,3 +1,10 @@
+## [1.5.3](https://github.com/pawel-up/md/compare/v1.5.2...v1.5.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* ensure tab indicator renders correctly in hidden and nested panels ([dad8f3f](https://github.com/pawel-up/md/commit/dad8f3ff6504a9ae9d7dd64099a8b822b89da0b8))
+
 ## [1.5.2](https://github.com/pawel-up/md/compare/v1.5.1...v1.5.2) (2026-10-25)
 
 
