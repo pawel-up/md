@@ -5,9 +5,24 @@ export default css`
     display: inline-block;
     vertical-align: middle;
     outline: none;
-    width: 52px;
-    height: 40px;
+    --_width: 52px;
+    --_height: 40px;
+    --_track-height: 32px;
+    --_thumb-size: 20px;
+    --_state-size: 40px;
+    --_icon-size: 16px;
+    width: var(--_width);
+    height: var(--_height);
     -webkit-tap-highlight-color: transparent;
+  }
+
+  :host([size='xs']) {
+    --_width: 42px;
+    --_height: 32px;
+    --_track-height: 26px;
+    --_thumb-size: 16px;
+    --_state-size: 32px;
+    --_icon-size: 12px;
   }
 
   :host([disabled]) {
@@ -26,11 +41,12 @@ export default css`
   /* Track */
   .track {
     position: absolute;
-    inset: 4px 0 0;
+    inset-block-start: calc((var(--_height) - var(--_track-height)) / 2);
+    inset-inline: 0;
     z-index: 1;
 
     width: inherit;
-    height: 32px;
+    height: var(--_track-height);
     box-sizing: border-box;
 
     border: 2px var(--md-sys-color-outline) solid;
@@ -49,22 +65,20 @@ export default css`
   }
 
   .thumb {
-    height: 20px;
-    width: 20px;
+    --_thumb-x: calc((var(--_track-height) - var(--_thumb-size)) / 2);
+    --_thumb-scale: 0.8;
+    height: var(--_thumb-size);
+    width: var(--_thumb-size);
     border-radius: var(--md-sys-shape-corner-full);
     background-color: var(--md-sys-color-outline);
-    transform: translateX(6px) scale(0.8);
+    transform: translateX(var(--_thumb-x)) scale(var(--_thumb-scale));
     transform-origin: center center;
     transition: transform 75ms cubic-bezier(0.4, 0, 0.2, 1) 0s;
     cursor: pointer;
   }
 
-  :host([checked]) .thumb {
-    background-color: var(--md-sys-color-on-primary);
-  }
-
   .withIcon .thumb {
-    transform: translateX(6px) scale(1.2);
+    --_thumb-scale: 1.2;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -72,32 +86,34 @@ export default css`
 
   :host(:active) .thumb,
   .pressed .thumb {
-    transform: translateX(6px) scale(1.4);
+    --_thumb-scale: 1.4;
   }
 
-  :host([checked]) .thumb,
-  :host([checked]) .withIcon .thumb {
-    transform: translateX(26px) scale(1.2);
+  :host([checked]) .thumb {
+    --_thumb-x: calc(var(--_width) - (var(--_track-height) + var(--_thumb-size)) / 2);
+    --_thumb-scale: 1.2;
+    background-color: var(--md-sys-color-on-primary);
   }
 
   :host([checked]:active) .thumb,
   :host([checked]) .pressed .thumb {
-    transform: translateX(26px) scale(1.4);
+    --_thumb-scale: 1.4;
   }
 
   .state {
     position: absolute;
-    inset: 0;
+    inset-block-start: calc((var(--_height) - var(--_state-size)) / 2);
+    inset-inline-start: 0;
     z-index: 2;
-    width: 40px;
-    height: 40px;
+    width: var(--_state-size);
+    height: var(--_state-size);
     border-radius: var(--md-sys-shape-corner-full);
-    transform: translateX(-5px);
+    transform: translateX(calc((var(--_track-height) - var(--_state-size)) / 2));
     transition: transform 90ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   :host([checked]) .state {
-    transform: translateX(18px);
+    transform: translateX(calc(var(--_width) - (var(--_track-height) + var(--_state-size)) / 2));
     cursor: pointer;
   }
 
@@ -108,8 +124,8 @@ export default css`
 
   .icon {
     fill: var(--md-sys-color-surface-variant);
-    width: 16px;
-    height: 16px;
+    width: var(--_icon-size);
+    height: var(--_icon-size);
   }
 
   :host([checked]) .icon {

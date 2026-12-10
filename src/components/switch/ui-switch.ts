@@ -13,3 +13,5 @@ declare global {
     'ui-switch': Element
   }
 }
+
+export type { MdSwitchSize } from './internals/SwitchElement.js'

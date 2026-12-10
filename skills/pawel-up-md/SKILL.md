@@ -177,7 +177,7 @@ Always import individual component modules using their subpath export (`@pawel-u
 | **Inputs** | `<ui-option>` | `@pawel-up/md/select/ui-option.js` | `value`, `selected`, `disabled`, `lines` (`one`\|`two`\|`three`), `image`; slots: `(default)`, `start`, `end`, `end-text`, `overline`, `supporting-text` |
 | **Inputs** | `<ui-checkbox>` | `@pawel-up/md/checkbox/ui-checkbox.js` | Form-associated; `checked`, `indeterminate`, `disabled`, `required`, `invalid`, `name`, `value` |
 | **Inputs** | `<ui-radio>` | `@pawel-up/md/radio/ui-radio.js` | Form-associated; `checked`, `disabled`, `required`, `invalid`, `name`, `value` (auto-syncs group by `name`) |
-| **Inputs** | `<ui-switch>` | `@pawel-up/md/switch/ui-switch.js` | Form-associated; `checked`, `disabled`, `required`, `invalid`, `onIcon`, `offIcon` |
+| **Inputs** | `<ui-switch>` | `@pawel-up/md/switch/ui-switch.js` | Form-associated; `checked`, `disabled`, `required`, `invalid`, `size` (`s`\|`xs`), `onIcon`, `offIcon` |
 | **Inputs** | `<ui-chip-set>` | `@pawel-up/md/chip/ui-chip-set.js` | Container for `<ui-chip>` elements |
 | **Inputs** | `<ui-chip>` | `@pawel-up/md/chip/ui-chip.js` | `type` (`assist`\|`filter`\|`input`\|`suggestion`), `elevated`, `removable`, `checked`, `disabled`; slots: `(default)`, `icon`, `avatar` |
 | **Inputs** | `<ui-date-picker-input>` | `@pawel-up/md/date-picker/ui-date-picker-input.js` | Outlined input with dropdown calendar; `label`, `value` (`Date`), `minDate`, `maxDate`, `disabledDates`, `locale`, `error`, `errorMessage` |

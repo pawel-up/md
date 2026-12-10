@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import '../../src/components/switch/ui-switch.js';
+import '../../src/components/button/ui-button.js';
 import { cancel as cancelIcon, info as infoIcon } from '../../src/components/icons/Icons.js';
 
 const formValues = ref<string | undefined>();
@@ -22,6 +23,55 @@ const _submitHandler = (e: Event): void => {
 
 <template>
   <div>
+    <section class="demo-section">
+      <h2 class="title-large">Sizes</h2>
+      <div class="demo-row grid-4">
+        <ui-switch size="s" @change="_changeHandler" name="switch" value="s-unchecked" aria-labelledby="assu"></ui-switch>
+        <ui-switch
+          size="s"
+          checked
+          onIcon
+          @change="_changeHandler"
+          name="switch"
+          value="s-checked"
+          aria-labelledby="assc"
+        ></ui-switch>
+        <ui-switch size="xs" @change="_changeHandler" name="switch" value="xs-unchecked" aria-labelledby="asxsu"></ui-switch>
+        <ui-switch
+          size="xs"
+          checked
+          onIcon
+          @change="_changeHandler"
+          name="switch"
+          value="xs-checked"
+          aria-labelledby="asxsc"
+        ></ui-switch>
+
+        <p class="label-large" id="assu">Small (default)</p>
+        <p class="label-large" id="assc">Small checked + icon</p>
+        <p class="label-large" id="asxsu">Extra small (32px)</p>
+        <p class="label-large" id="asxsc">Extra small checked + icon</p>
+      </div>
+    </section>
+
+    <section class="demo-section">
+      <h2 class="title-large">XS size comparison</h2>
+      <div class="comparison-row">
+        <ui-button color="filled" size="xs">XS Button</ui-button>
+        <ui-switch size="xs" @change="_changeHandler" name="switch" value="xs-compare" aria-label="XS switch"></ui-switch>
+        <ui-switch
+          size="xs"
+          checked
+          onIcon
+          @change="_changeHandler"
+          name="switch"
+          value="xs-compare-checked"
+          aria-label="XS switch checked"
+        ></ui-switch>
+        <ui-button color="outlined" size="xs">XS Outlined</ui-button>
+      </div>
+    </section>
+
     <section class="demo-section">
       <h2 class="title-large">States</h2>
       <div class="demo-row grid-3">
@@ -128,3 +178,11 @@ const _submitHandler = (e: Event): void => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.comparison-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+</style>

@@ -570,6 +570,7 @@ All three are form-associated custom elements sharing a common `CheckedElement` 
 - **`<ui-checkbox>`**:
   - `indeterminate` (`boolean`, default `false`): Renders the mixed/indeterminate dash state.
 - **`<ui-switch>`**:
+  - `size` (`'s' | 'xs'`, default `'s'`): Visual size of the switch (`'s'` is `52px × 40px`; `'xs'` is compact `42px × 32px` to match `<ui-button size="xs">` in dense layouts).
   - `onIcon` (`boolean`): Renders a checkmark icon inside the thumb when `checked`.
   - `offIcon` (`boolean`): Renders an `×` icon inside the thumb when unchecked.
   - `onIconInstance` / `offIconInstance` (`SVGTemplateResult | undefined`): Custom SVG templates for thumb icons.
