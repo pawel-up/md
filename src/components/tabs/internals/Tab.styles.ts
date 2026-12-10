@@ -143,6 +143,7 @@ export default css`
 
   :host([selected]) {
     --_active-indicator-opacity: 1;
+    z-index: 1;
   }
 
   :host([priority='primary']) {
@@ -178,11 +179,18 @@ export default css`
     height: var(--_active-indicator-height);
     inset: auto 0 0 0;
     opacity: var(--_active-indicator-opacity);
+    pointer-events: none;
+  }
+
+  @media (forced-colors: active) {
+    .indicator {
+      background: CanvasText;
+    }
   }
 
   :host([priority='primary']) .indicator {
-    inset: auto 2px 0 2px;
-    min-width: 24px;
+    inset: auto auto 0 min(2px, calc(50% - 12px));
+    width: max(24px, calc(100% - 4px));
   }
 
   :host([disabled]) {

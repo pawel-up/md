@@ -31,6 +31,10 @@ export interface AnimationSignal {
    * Complete the current task.
    */
   finish(): void
+  /**
+   * Aborts the current task, if any, without starting a new one.
+   */
+  cancel(): void
 }
 
 /**
@@ -81,6 +85,10 @@ export function createAnimationSignal(): AnimationSignal {
       return animationAbortController.signal
     },
     finish(): void {
+      animationAbortController = null
+    },
+    cancel(): void {
+      animationAbortController?.abort()
       animationAbortController = null
     },
   }

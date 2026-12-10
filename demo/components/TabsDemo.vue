@@ -4,6 +4,7 @@ import '../../src/components/tabs/ui-tab.js'
 import '../../src/components/tabs/ui-tabs.js'
 import '../../src/components/icons/ui-icon.js'
 import '../../src/components/badge/ui-badge.js'
+import '../../src/components/button/ui-button.js'
 
 const selected1 = ref('travel1')
 const selected2 = ref('hotel2')
@@ -37,6 +38,66 @@ const handleTabsChange = (e: Event) => {
   const property = target.dataset.property
   if (!property || !state[property]) return
   state[property].value = customEvent.detail.item.getAttribute('aria-controls') || ''
+}
+
+type NestedDeclarativeTab = 'overview' | 'details' | 'logs'
+
+const nestedOuterSelected = ref<'nestedOuterMain' | 'nestedOuterPanel'>('nestedOuterMain')
+const nestedInnerOpen = ref(false)
+const nestedDeclarativeSelected = ref<NestedDeclarativeTab>('details')
+const nestedIndexTab = ref(1)
+const midAnimHidden = ref(false)
+const midAnimIndex = ref(0)
+
+const nestedDeclarativeOrder: NestedDeclarativeTab[] = ['overview', 'details', 'logs']
+
+const handleNestedOuterChange = (e: Event) => {
+  const customEvent = e as CustomEvent
+  const value = customEvent.detail?.item?.getAttribute('aria-controls')
+  if (value === 'nestedOuterMain' || value === 'nestedOuterPanel') {
+    nestedOuterSelected.value = value
+  }
+}
+
+const handleNestedDeclarativeChange = (e: Event) => {
+  const customEvent = e as CustomEvent
+  const value = customEvent.detail?.item?.getAttribute('aria-controls')
+  if (value === 'overview' || value === 'details' || value === 'logs') {
+    nestedDeclarativeSelected.value = value
+  }
+}
+
+const handleNestedIndexChange = (e: Event) => {
+  const customEvent = e as CustomEvent
+  if (typeof customEvent.detail?.index === 'number') {
+    nestedIndexTab.value = customEvent.detail.index
+  }
+}
+
+const handleMidAnimChange = (e: Event) => {
+  const customEvent = e as CustomEvent
+  if (typeof customEvent.detail?.index === 'number') {
+    midAnimIndex.value = customEvent.detail.index
+  }
+}
+
+const cycleNestedDeclarativeWhileHidden = () => {
+  const currentIdx = nestedDeclarativeOrder.indexOf(nestedDeclarativeSelected.value)
+  nestedDeclarativeSelected.value = nestedDeclarativeOrder[(currentIdx + 1) % nestedDeclarativeOrder.length]
+}
+
+const cycleNestedIndexWhileHidden = () => {
+  nestedIndexTab.value = (nestedIndexTab.value + 1) % 3
+}
+
+const triggerHideMidAnimation = () => {
+  midAnimIndex.value = (midAnimIndex.value + 1) % 3
+  window.setTimeout(() => {
+    midAnimHidden.value = true
+    window.setTimeout(() => {
+      midAnimHidden.value = false
+    }, 120)
+  }, 20)
 }
 </script>
 
@@ -318,4 +379,124 @@ const handleTabsChange = (e: Event) => {
       </div>
     </div>
   </section>
+
+  <section class="demo-section">
+    <h2 class="display-large">Hidden &amp; nested panels (indicator reproduction)</h2>
+    <p>
+      Tabs mounted inside hidden outer and inner panels should immediately show the selection indicator once
+      revealed, even if selection changed while hidden or if a container is hidden mid-transition.
+    </p>
+
+    <h3 class="title-medium">1. Outer tabs &rarr; hidden panel &rarr; inner hidden panel &rarr; nested tabs</h3>
+    <div class="demo-controls">
+      <ui-button
+        type="outlined"
+        @click="nestedOuterSelected = nestedOuterSelected === 'nestedOuterMain' ? 'nestedOuterPanel' : 'nestedOuterMain'"
+      >
+        {{ nestedOuterSelected === 'nestedOuterMain' ? 'Show outer nested panel' : 'Hide outer nested panel' }}
+      </ui-button>
+      <ui-button type="outlined" @click="nestedInnerOpen = !nestedInnerOpen">
+        {{ nestedInnerOpen ? 'Hide inner panel' : 'Show inner panel' }}
+      </ui-button>
+      <ui-button type="tonal" @click="cycleNestedDeclarativeWhileHidden">
+        Change declarative tab ({{ nestedDeclarativeSelected }})
+      </ui-button>
+      <ui-button type="tonal" @click="cycleNestedIndexWhileHidden">
+        Change activeTabIndex ({{ nestedIndexTab }})
+      </ui-button>
+    </div>
+
+    <div class="frame">
+      <ui-tabs
+        :activeTabIndex.prop="nestedOuterSelected === 'nestedOuterMain' ? 0 : 1"
+        @change="handleNestedOuterChange"
+      >
+        <ui-tab aria-controls="nestedOuterMain" :selected="nestedOuterSelected === 'nestedOuterMain'">General</ui-tab>
+        <ui-tab aria-controls="nestedOuterPanel" :selected="nestedOuterSelected === 'nestedOuterPanel'">
+          Nested panel
+        </ui-tab>
+      </ui-tabs>
+
+      <div class="page">
+        <div id="nestedOuterMain" :hidden="nestedOuterSelected !== 'nestedOuterMain'">
+          <p>Switch to the "Nested panel" tab (or use the buttons above) to reveal the inner panels.</p>
+        </div>
+
+        <div id="nestedOuterPanel" :hidden="nestedOuterSelected !== 'nestedOuterPanel'" class="nested-panel">
+          <div class="demo-controls">
+            <ui-button type="filled" @click="nestedInnerOpen = !nestedInnerOpen">
+              {{ nestedInnerOpen ? 'Collapse inner panel' : 'Expand inner panel' }}
+            </ui-button>
+          </div>
+
+          <div v-show="nestedInnerOpen" class="nested-inner-panel">
+            <p class="label-large">Primary tabs with declarative <code>:selected</code></p>
+            <ui-tabs @change="handleNestedDeclarativeChange">
+              <ui-tab aria-controls="overview" :selected="nestedDeclarativeSelected === 'overview'">Overview</ui-tab>
+              <ui-tab aria-controls="details" :selected="nestedDeclarativeSelected === 'details'">Details</ui-tab>
+              <ui-tab aria-controls="logs" :selected="nestedDeclarativeSelected === 'logs'">Logs</ui-tab>
+            </ui-tabs>
+            <div class="page">
+              <p v-show="nestedDeclarativeSelected === 'overview'">Overview content</p>
+              <p v-show="nestedDeclarativeSelected === 'details'">Details content</p>
+              <p v-show="nestedDeclarativeSelected === 'logs'">Logs content</p>
+            </div>
+
+            <p class="label-large">Secondary tabs with <code>.activeTabIndex</code></p>
+            <ui-tabs
+              priority="secondary"
+              :activeTabIndex.prop="nestedIndexTab"
+              @change="handleNestedIndexChange"
+            >
+              <ui-tab>Config</ui-tab>
+              <ui-tab>Metrics</ui-tab>
+              <ui-tab>Audit</ui-tab>
+            </ui-tabs>
+            <div class="page">
+              <p v-show="nestedIndexTab === 0">Config content</p>
+              <p v-show="nestedIndexTab === 1">Metrics content</p>
+              <p v-show="nestedIndexTab === 2">Audit content</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="title-medium">2. Panel hidden mid-animation</h3>
+    <div class="demo-controls">
+      <ui-button type="filled" @click="triggerHideMidAnimation">Switch tab &amp; hide mid-animation</ui-button>
+    </div>
+    <div class="frame">
+      <div v-show="!midAnimHidden">
+        <ui-tabs :activeTabIndex.prop="midAnimIndex" @change="handleMidAnimChange">
+          <ui-tab>Alpha</ui-tab>
+          <ui-tab>Beta</ui-tab>
+          <ui-tab>Gamma</ui-tab>
+        </ui-tabs>
+        <div class="page">
+          <p v-show="midAnimIndex === 0">Alpha content</p>
+          <p v-show="midAnimIndex === 1">Beta content</p>
+          <p v-show="midAnimIndex === 2">Gamma content</p>
+        </div>
+      </div>
+    </div>
+  </section>
 </template>
+
+<style scoped>
+.demo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.nested-panel,
+.nested-inner-panel {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 12px;
+  background-color: var(--md-sys-color-surface-container-low);
+}
+</style>

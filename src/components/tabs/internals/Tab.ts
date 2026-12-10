@@ -5,7 +5,8 @@ import type { BeginPressConfig, EndPressConfig } from '../../../controllers/Acti
 import type UiRipple from '../../ripple/internals/ripple.js'
 import { isDisabled, setDisabled } from '../../../lib/disabled.js'
 import { UiElement } from '../../UiElement.js'
-import type { SizingInfo, TabsPriority } from './Tabs.js'
+import { createAnimationSignal, Easing } from '../../motion/animation.js'
+import type { TabsPriority } from './Tabs.js'
 
 import '../../ripple/ui-ripple.js'
 import '../../focus-ring/ui-focus-ring.js'
@@ -38,33 +39,28 @@ export default class UiTab extends UiElement {
   }
 
   /**
-   * Whether the tab is selected. Note, this does not correspond to the `selected` state
-   * in the `ui-tabs`. This is only to render the tab in the selected state.
+   * Whether the tab is currently selected. Reflected to the `selected` attribute
+   * and synchronized with `aria-selected` and the parent `ui-tabs` active state.
    * @attribute
    */
-  @property({ reflect: true, type: Boolean }) accessor selected
+  @property({ reflect: true, type: Boolean }) accessor selected = false
 
   /**
    * @attribute
    */
-  @property({ reflect: true, type: String }) accessor priority: TabsPriority
-
-  /**
-   * @attribute
-   */
-  @property({ reflect: true, type: Boolean }) accessor indicated
+  @property({ reflect: true, type: String }) accessor priority: TabsPriority = 'primary'
 
   /**
    * Indicates whether the tab has an icon.
    * This is set automatically when the "icon" slot is populated.
    */
-  @state() protected accessor hasIcon
+  @state() protected accessor hasIcon = false
 
   /**
    * Indicates whether the tab only has an icon and no text.
    * This is set automatically when the default slot is populated with only an icon.
    */
-  @state() protected accessor iconOnly
+  @state() protected accessor iconOnly = true
 
   /**
    * Indicates whether the tab has a slotted badge.
@@ -74,14 +70,12 @@ export default class UiTab extends UiElement {
 
   @query('ui-ripple') protected accessor ripple!: UiRipple | null
 
+  @query('.indicator') protected accessor indicatorElement: HTMLElement | null = null
+
+  private readonly indicatorAnimationSignal = createAnimationSignal()
+
   constructor() {
     super()
-    this.priority = 'primary'
-    this.selected = false
-    this.indicated = false
-    this.hasIcon = false
-    this.iconOnly = true
-    this.hasBadge = false
     this.actionController.cancelKeyboardEvents = true
     this.addEventListener('keydown', this.handleKeyDown.bind(this))
     this.addEventListener('keyup', this.handleKeyUp.bind(this))
@@ -101,8 +95,13 @@ export default class UiTab extends UiElement {
       this.setAttribute('role', 'tab')
     }
     if (!this.hasAttribute('aria-selected')) {
-      this.setAttribute('aria-selected', 'false')
+      this.setAttribute('aria-selected', String(this.selected))
     }
+  }
+
+  override disconnectedCallback(): void {
+    this.cancelIndicatorAnimation()
+    super.disconnectedCallback()
   }
 
   /**
@@ -249,28 +248,83 @@ export default class UiTab extends UiElement {
     this.iconOnly = true
   }
 
-  public getIndicatorSizing(): SizingInfo {
-    const isPrimary = this.priority === 'primary'
-    const element = isPrimary ? this.shadowRoot?.querySelector('.tab-content') : this
-    if (!element) {
-      return { width: 0, left: 0 }
+  /**
+   * Returns the current viewport bounding rect of this tab's selection indicator element,
+   * or `null` if the indicator has not been rendered yet.
+   */
+  public getIndicatorRect(): DOMRect | null {
+    return this.indicatorElement?.getBoundingClientRect() ?? null
+  }
+
+  /**
+   * Cancels any active selection indicator transition on this tab.
+   */
+  public cancelIndicatorAnimation(): void {
+    this.indicatorAnimationSignal.cancel()
+  }
+
+  /**
+   * Animates this tab's selection indicator from a previous indicator rect using
+   * a compositor-only FLIP transform (`translateX` + `scaleX`).
+   *
+   * No-ops cleanly when either rect has zero dimensions (e.g., inside a hidden panel)
+   * or when the user prefers reduced motion, leaving the CSS-driven indicator visible.
+   */
+  public animateIndicatorFrom(fromRect: DOMRect | null): void {
+    const signal = this.indicatorAnimationSignal.start()
+    const indicator = this.indicatorElement
+    if (
+      !indicator ||
+      typeof indicator.animate !== 'function' ||
+      !fromRect ||
+      fromRect.width <= 0 ||
+      fromRect.height <= 0
+    ) {
+      this.indicatorAnimationSignal.finish()
+      return
     }
-    const rect = element.getBoundingClientRect()
-    if (isPrimary) {
-      // Inset 2dp on each side per MD3 spec, with a 24dp minimum length
-      const width = Math.max(24, rect.width - 4)
-      const left = rect.left + (rect.width - width) / 2
-      return { width, left }
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.indicatorAnimationSignal.finish()
+      return
     }
-    return {
-      width: rect.width,
-      left: rect.left,
+    const toRect = indicator.getBoundingClientRect()
+    if (toRect.width <= 0 || toRect.height <= 0) {
+      this.indicatorAnimationSignal.finish()
+      return
     }
+    const deltaX = fromRect.left - toRect.left
+    const scaleX = fromRect.width / toRect.width
+    if (Math.abs(deltaX) < 0.5 && Math.abs(scaleX - 1) < 0.01) {
+      this.indicatorAnimationSignal.finish()
+      return
+    }
+    const animation = indicator.animate(
+      [{ transform: `translateX(${deltaX}px) scaleX(${scaleX})` }, { transform: 'none' }],
+      {
+        duration: 200,
+        iterations: 1,
+        easing: Easing.EMPHASIZED_DECELERATE,
+      }
+    )
+    const finishSignal = (): void => {
+      if (!signal.aborted) {
+        this.indicatorAnimationSignal.finish()
+      }
+    }
+    signal.addEventListener(
+      'abort',
+      () => {
+        animation.cancel()
+      },
+      { once: true }
+    )
+    animation.addEventListener('finish', finishSignal, { once: true })
+    animation.addEventListener('cancel', finishSignal, { once: true })
   }
 
   protected override render(): TemplateResult {
     const isPrimary = this.priority === 'primary'
-    const containerClasses = {
+    const containerClasses: ClassInfo = {
       'surface': true,
       'has-icon': this.hasIcon,
       'has-label': !this.iconOnly,
@@ -321,15 +375,7 @@ export default class UiTab extends UiElement {
     return html`<slot name="badge" class="badge-slot" @slotchange="${this.handleBadgeSlotChange}"></slot>`
   }
 
-  protected renderIndicator(): TemplateResult | typeof nothing {
-    const { indicated, priority } = this
-    if (!indicated) {
-      return nothing
-    }
-    const classes: ClassInfo = {
-      indicator: true,
-      primary: priority === 'primary',
-    }
-    return html`<div class="${classMap(classes)}"></div>`
+  protected renderIndicator(): TemplateResult {
+    return html`<div class="indicator"></div>`
   }
 }

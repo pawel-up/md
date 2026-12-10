@@ -1,8 +1,6 @@
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from 'lit'
 import { property, query, queryAssignedElements, state } from 'lit/decorators.js'
 import { ClassInfo, classMap } from 'lit/directives/class-map.js'
-import { StyleInfo, styleMap } from 'lit/directives/style-map.js'
-import { Easing } from '../../motion/animation.js'
 import UiTab from './Tab.js'
 import '../../icon-button/ui-icon-button.js'
 import '../../icons/ui-icon.js'
@@ -21,36 +19,17 @@ export interface TabSelectionDetail {
   index: number
 }
 
-export interface SizingInfo {
-  left: number
-  width: number
-}
-
-/**
- * Calculates value in percentages
- * @param w Element width
- * @param w0 Parent width
- * @return The percentage of element's width relative to parent.
- */
-export function calcPercent(w: number, w0: number): number {
-  return (100 * w) / w0
-}
-
 /**
  * A container for tabs.
  *
  * @fires change - A non bubbling event when selection change through user interaction.
  */
 export default class UiTabs extends LitElement {
-  activeItem: UiTab | null = null
-
-  previousItem: UiTab | null = null
-
   /**
    * The currently selected tab, `null` only when there are no tab children.
    */
   get activeTab(): UiTab | null {
-    return this.tabs.find((tab) => tab.selected) ?? null
+    return this.tabs.find((tab) => this.isTabSelected(tab)) ?? null
   }
 
   set activeTab(tab: UiTab | null) {
@@ -64,14 +43,14 @@ export default class UiTabs extends LitElement {
   /**
    * The index of the currently selected tab.
    */
-  get activeTabIndex() {
-    return this.tabs.findIndex((tab) => tab.selected)
+  get activeTabIndex(): number {
+    return this.tabs.findIndex((tab) => this.isTabSelected(tab))
   }
 
   /**
    * Sets the active tab by index.
    */
-  set activeTabIndex(index) {
+  set activeTabIndex(index: number) {
     const activateTabAtIndex = () => {
       const tab = this.tabs[index]
       // Ignore out-of-bound indices.
@@ -100,7 +79,7 @@ export default class UiTabs extends LitElement {
     activateTabAtIndex()
   }
 
-  get focusedTab() {
+  get focusedTab(): UiTab | undefined {
     return this.tabs.find((tab) => tab.matches(':focus-within'))
   }
 
@@ -108,8 +87,6 @@ export default class UiTabs extends LitElement {
 
   @query('.tabs') private accessor tabsScrollerElement!: HTMLElement
   @query('slot') private accessor slotElement!: HTMLSlotElement
-
-  @query('.pointer') private accessor pointer!: HTMLElement
 
   /**
    * The priority of the tabs.
@@ -119,25 +96,15 @@ export default class UiTabs extends LitElement {
    */
   @property({ type: String, reflect: true }) accessor priority: TabsPriority = 'primary'
 
-  @state() private accessor pointerStyles: StyleInfo | undefined
-
-  @state() private accessor indicated = false
-
   @state() private accessor showLeftArrow = false
 
   @state() private accessor showRightArrow = false
 
   @state() private accessor overflowing = false
 
-  private observer: IntersectionObserver
-
   private resizeObserver?: ResizeObserver
 
-  /**
-   * This is set by the intersection observer. Once the tabs are in the view it turns to `true`.
-   * This we can properly visualize selection.
-   */
-  @state() accessor isVisible: boolean | undefined
+  private tabSelectionObserver?: MutationObserver
 
   /**
    * Whether or not to automatically select a tab when it is focused.
@@ -149,29 +116,30 @@ export default class UiTabs extends LitElement {
   constructor() {
     super()
     this.internals.role = 'tablist'
-    this.observer = new IntersectionObserver(this.intersectionCallback.bind(this), {
-      threshold: 1.0,
-      rootMargin: '0px',
-    })
     this.addEventListener('keydown', this.handleKeydown.bind(this))
     this.addEventListener('keyup', this.handleKeyup.bind(this))
     this.addEventListener('focusout', this.handleFocusout.bind(this))
   }
 
   protected override willUpdate(cp: PropertyValues<this>): void {
-    if (cp.has('isVisible')) {
-      this.handleVisibility()
-    }
     super.willUpdate(cp)
+    if (cp.has('priority') && this.slotElement) {
+      this.syncTabPriority()
+    }
   }
 
   override connectedCallback(): void {
     super.connectedCallback()
-    this.observer.observe(this)
     this.resizeObserver = new ResizeObserver(() => {
       this.updateScrollButtons()
     })
     this.resizeObserver.observe(this)
+    this.tabSelectionObserver = new MutationObserver(() => {
+      this.syncFocusableTab()
+    })
+    if (this.slotElement) {
+      this.observeTabSelection()
+    }
     if (!this.hasAttribute('role')) {
       this.setAttribute('role', 'tablist')
     }
@@ -179,18 +147,13 @@ export default class UiTabs extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback()
-    this.observer.unobserve(this)
     if (this.resizeObserver) {
       this.resizeObserver.disconnect()
       this.resizeObserver = undefined
     }
-  }
-
-  protected intersectionCallback(entries: IntersectionObserverEntry[]): void {
-    const [entry] = entries
-    this.isVisible = entry.isIntersecting
-    if (this.isVisible) {
-      this.updateScrollButtons()
+    if (this.tabSelectionObserver) {
+      this.tabSelectionObserver.disconnect()
+      this.tabSelectionObserver = undefined
     }
   }
 
@@ -202,7 +165,7 @@ export default class UiTabs extends LitElement {
    *     active tab.
    * @return A Promise that resolves after the tab has been scrolled to.
    */
-  async scrollToTab(tabToScrollTo?: UiTab | null) {
+  async scrollToTab(tabToScrollTo?: UiTab | null): Promise<void> {
     await this.updateComplete
     const { tabs } = this
     tabToScrollTo ??= this.activeTab
@@ -219,103 +182,48 @@ export default class UiTabs extends LitElement {
     })
   }
 
-  protected handleVisibility(): void {
-    const { previousItem, activeItem } = this
-    if (!activeItem) {
-      return
-    }
-    this.positionPointer(activeItem, previousItem)
+  /**
+   * Determines whether a slotted tab is currently selected, falling back to the
+   * `selected` attribute when the tab element has not upgraded yet.
+   */
+  private isTabSelected(tab: UiTab): boolean {
+    return typeof tab.selected === 'boolean' ? tab.selected : tab.hasAttribute('selected')
   }
 
-  protected async positionPointer(tab: UiTab, old?: UiTab | null): Promise<void> {
-    const { pointer, isVisible } = this
-    if (!isVisible) {
-      tab.indicated = true
-      return
+  /**
+   * Propagates the container's `priority` setting to all slotted tab children.
+   */
+  private syncTabPriority(): void {
+    for (const tab of this.tabs) {
+      tab.priority = this.priority
     }
-    const index = this.tabs.indexOf(tab)
-    if (index < 0 || !pointer) {
-      this.pointerStyles = undefined
-      return
-    }
-
-    if (!old) {
-      // no start animation, just show indicator.
-      tab.indicated = true
-      return
-    }
-    const isPrimary = this.priority === 'primary'
-    const final = this.getTabSizing(tab)
-    if (this.pointerStyles && this.pointerStyles.left === `${final.left}px`) {
-      tab.indicated = true
-      return
-    }
-
-    // first position this indicator in the place of the old one.
-    // update the view and then run the animation.
-    this.indicated = true
-    const starting = this.getTabSizing(old)
-    this.pointerStyles = { left: `${starting.left}px`, width: `${starting.width}px` }
-    await this.updateComplete
-    const frames = isPrimary ? this.getPrimaryKeyframes(starting, final) : this.getSecondaryKeyframes(starting, final)
-
-    if (this.moveAnimation) {
-      this.moveAnimation.cancel()
-    }
-    const moveAnimation = pointer.animate(frames, {
-      duration: 200,
-      iterations: 1,
-      easing: Easing.EMPHASIZED_DECELERATE,
-    })
-    const finalStyles: StyleInfo = {
-      left: `${final.left}px`,
-      width: `${final.width}px`,
-    }
-    moveAnimation.addEventListener('finish', () => {
-      this.pointerStyles = finalStyles
-      this.moveAnimation = undefined
-      tab.indicated = true
-      this.indicated = false
-    })
-    moveAnimation.addEventListener('cancel', () => {
-      this.pointerStyles = finalStyles
-    })
-    this.moveAnimation = moveAnimation
   }
 
-  protected moveAnimation?: Animation
-
-  protected getTabSizing(tab: UiTab): SizingInfo {
-    const contentBox = this.tabsScrollerElement.getBoundingClientRect()
-    const sizing = tab.getIndicatorSizing()
-    sizing.left = sizing.left - contentBox.x
-    return sizing
+  /**
+   * Observes `selected` attribute mutations on slotted tabs so roving `tabindex`
+   * stays synchronized when consumers update `tab.selected` directly.
+   */
+  private observeTabSelection(): void {
+    if (!this.tabSelectionObserver) {
+      return
+    }
+    this.tabSelectionObserver.disconnect()
+    for (const tab of this.tabs) {
+      this.tabSelectionObserver.observe(tab, {
+        attributes: true,
+        attributeFilter: ['selected'],
+      })
+    }
   }
 
-  protected getPrimaryKeyframes(start: SizingInfo, final: SizingInfo): Keyframe[] {
-    return [
-      {
-        left: `${start.left}px`,
-        width: `${start.width}px`,
-      },
-      {
-        left: `${final.left}px`,
-        width: `${final.width}px`,
-      },
-    ]
-  }
-
-  protected getSecondaryKeyframes(start: SizingInfo, final: SizingInfo): Keyframe[] {
-    return [
-      {
-        left: `${start.left}px`,
-        width: `${start.width}px`,
-      },
-      {
-        left: `${final.left}px`,
-        width: `${final.width}px`,
-      },
-    ]
+  /**
+   * Synchronizes roving `tabindex` with the currently selected tab.
+   */
+  private syncFocusableTab(): void {
+    const { activeTab } = this
+    if (activeTab) {
+      this.updateFocusableTab(activeTab)
+    }
   }
 
   protected async handleTabClick(e: PointerEvent): Promise<void> {
@@ -335,6 +243,7 @@ export default class UiTabs extends LitElement {
       // Ignore setting activeTab to a tab element that is not a child.
       return
     }
+    const previousRect = previousTab?.getIndicatorRect?.() ?? null
     for (const tab of tabs) {
       tab.selected = tab === activeTab
     }
@@ -354,17 +263,19 @@ export default class UiTabs extends LitElement {
         }
         return
       }
-      previousTab.indicated = false
+      previousTab.cancelIndicatorAnimation?.()
+      activeTab.animateIndicatorFrom?.(previousRect)
     }
-    activeTab.indicated = false
-    this.positionPointer(activeTab, previousTab)
     this.updateFocusableTab(activeTab)
     this.scrollToTab(activeTab)
   }
 
   private updateFocusableTab(focusableTab: UiTab): void {
     for (const tab of this.tabs) {
-      tab.tabIndex = tab === focusableTab ? 0 : -1
+      const targetTabIndex = tab === focusableTab ? 0 : -1
+      if (tab.tabIndex !== targetTabIndex) {
+        tab.tabIndex = targetTabIndex
+      }
     }
   }
 
@@ -425,11 +336,11 @@ export default class UiTabs extends LitElement {
   }
 
   // scroll to item on keyup.
-  private handleKeyup() {
+  private handleKeyup(): void {
     this.scrollToTab(this.focusedTab ?? this.activeTab)
   }
 
-  private handleFocusout() {
+  private handleFocusout(): void {
     // restore focus to selected item when blurring the tab bar.
     if (this.matches(':focus-within')) {
       return
@@ -441,13 +352,9 @@ export default class UiTabs extends LitElement {
     }
   }
 
-  private handleSlotChange() {
-    for (const tab of this.tabs) {
-      tab.priority = this.priority
-      if (tab.selected) {
-        tab.indicated = true
-      }
-    }
+  private handleSlotChange(): void {
+    this.syncTabPriority()
+    this.observeTabSelection()
     const firstTab = this.tabs[0]
     if (!this.activeTab && firstTab) {
       // If the active tab was removed, auto-select the first one. There should
@@ -483,7 +390,7 @@ export default class UiTabs extends LitElement {
     this.updateScrollButtons()
   }
 
-  private updateScrollButtons() {
+  private updateScrollButtons(): void {
     const scroller = this.tabsScrollerElement
     if (!scroller) return
 
@@ -505,7 +412,7 @@ export default class UiTabs extends LitElement {
       <div class="${classMap(containerClasses)}">
         ${this.renderScrollButton('left')}
         <div class="tabs" @scroll="${this.handleScroll}">${this.renderSlot()}</div>
-        ${this.renderScrollButton('right')} ${this.renderIndicator()}
+        ${this.renderScrollButton('right')}
       </div>
     `
   }
@@ -535,20 +442,6 @@ export default class UiTabs extends LitElement {
 
   protected renderSlot(): TemplateResult {
     return html`<slot @slotchange="${this.handleSlotChange}" @click="${this.handleTabClick}"></slot>`
-  }
-
-  protected renderIndicator(): TemplateResult {
-    const classes: ClassInfo = {
-      indicator: true,
-      indicated: this.indicated,
-      primary: this.priority === 'primary',
-      secondary: this.priority === 'secondary',
-    }
-    return html`
-      <div class="${classMap(classes)}">
-        <span role="presentation" class="pointer" style="${styleMap(this.pointerStyles || {})}"></span>
-      </div>
-    `
   }
 }
 
