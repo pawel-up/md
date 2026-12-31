@@ -10,6 +10,7 @@ on:
 
 env:
   FORCE_COLOR: 1
+  HUSKY: '0'
 
 jobs:
   test:
@@ -24,7 +25,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
           cache: 'npm'
 
       - name: Cache Playwright browsers
@@ -65,7 +66,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
           cache: 'npm'
 
       - name: Install dependencies
@@ -77,4 +78,11 @@ jobs:
       - name: Semantic Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx semantic-release
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          npx --yes
+          -p semantic-release@26
+          -p @semantic-release/changelog@8
+          -p @semantic-release/git@12
+          semantic-release
