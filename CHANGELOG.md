@@ -1,3 +1,9 @@
+# [1.7.0](https://github.com/pawel-up/md/compare/v1.6.0...v1.7.0) (2026-12-31)
+
+### Features
+
+* **button-group:** add required attribute for mandatory single-select ([ff78f6c](https://github.com/pawel-up/md/commit/ff78f6c69535c6f0957a12a05d976e9a088869ce)), closes [#1](https://github.com/pawel-up/md/issues/1)
+
 # [1.6.0](https://github.com/pawel-up/md/compare/v1.5.3...v1.6.0) (2026-12-10)
 
 
