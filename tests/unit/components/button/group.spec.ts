@@ -1,4 +1,5 @@
 import { fixture, html, test } from '@pawel-up/lupa/testing'
+import sinon from 'sinon'
 import { UiButtonGroupElement } from '../../../../src/components/button/ui-button-group.js'
 import type { UiButtonGroupChangeEvent } from '../../../../src/components/button/ui-button-group.js'
 import type { UiButtonElement } from '../../../../src/components/button/ui-button.js'
@@ -7,9 +8,28 @@ import '../../../../src/components/button/ui-button.js'
 import '../../../../src/components/button/ui-button-group.js'
 
 test.group('Button Group', () => {
+  interface ToggleStateAssert {
+    equal: (actual: unknown, expected: unknown) => void
+    isTrue: (value: unknown) => void
+    isFalse: (value: unknown) => void
+  }
+
+  function assertToggleState(assert: ToggleStateAssert, button: UiButtonElement, selected: boolean): void {
+    if (selected) {
+      assert.isTrue(button.selected)
+      assert.isTrue(button.hasAttribute('selected'))
+    } else {
+      assert.isFalse(button.selected)
+      assert.isFalse(button.hasAttribute('selected'))
+    }
+    const expectedPressed = String(selected)
+    assert.equal(button.ariaPressed, expectedPressed)
+    assert.equal(button.getAttribute('aria-pressed'), expectedPressed)
+  }
+
   test('reflects properties to attributes', async ({ assert }) => {
     const el = await fixture<UiButtonGroupElement>(html`
-      <ui-button-group type="connected" size="m" shape="square" multiple>
+      <ui-button-group type="connected" size="m" shape="square" multiple required>
         <ui-button>1</ui-button>
       </ui-button-group>
     `)
@@ -17,6 +37,25 @@ test.group('Button Group', () => {
     assert.equal(el.getAttribute('size'), 'm')
     assert.equal(el.getAttribute('shape'), 'square')
     assert.isTrue(el.hasAttribute('multiple'))
+    assert.isTrue(el.hasAttribute('required'))
+  }).tags(['@md', '@button-group'])
+
+  test('required defaults to false and reflects when set dynamically', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group>
+        <ui-button>1</ui-button>
+      </ui-button-group>
+    `)
+    assert.isFalse(el.required)
+    assert.isFalse(el.hasAttribute('required'))
+
+    el.required = true
+    await el.updateComplete
+    assert.isTrue(el.hasAttribute('required'))
+
+    el.required = false
+    await el.updateComplete
+    assert.isFalse(el.hasAttribute('required'))
   }).tags(['@md', '@button-group'])
 
   test('sets connected gap to 2px', async ({ assert }) => {
@@ -883,5 +922,407 @@ test.group('Button Group', () => {
       </ui-button-group>
     `)
     await assert.isAccessible(multi)
+  }).tags(['@md', '@button-group', '@a11y'])
+
+  test('mandatory single-select prevents deselecting active button on click and suppresses events', async ({
+    assert,
+  }) => {
+    const wrapper = await fixture<HTMLDivElement>(html`
+      <div>
+        <ui-button-group type="connected" required aria-label="Mode">
+          <ui-button id="b1" toggle selected>Sandbox</ui-button>
+          <ui-button id="b2" toggle>Live</ui-button>
+        </ui-button-group>
+      </div>
+    `)
+    const el = wrapper.querySelector<UiButtonGroupElement>('ui-button-group')
+    const b1 = wrapper.querySelector<UiButtonElement>('#b1')
+    const b2 = wrapper.querySelector<UiButtonElement>('#b2')
+    assert.isNotNull(el)
+    assert.isNotNull(b1)
+    assert.isNotNull(b2)
+
+    if (el && b1 && b2) {
+      await Promise.all([el.updateComplete, b1.updateComplete, b2.updateComplete])
+
+      let changeCount = 0
+      let directToggleCount = 0
+      let captureToggleCount = 0
+      let bubbledToggleCount = 0
+      let beforeToggleEvent: ToggleEvent | undefined
+
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+      b1.addEventListener('beforetoggle', (e: Event) => {
+        beforeToggleEvent = e as ToggleEvent
+      })
+      b1.addEventListener('toggle', () => {
+        directToggleCount += 1
+      })
+      wrapper.addEventListener(
+        'toggle',
+        () => {
+          captureToggleCount += 1
+        },
+        true
+      )
+      wrapper.addEventListener('toggle', () => {
+        bubbledToggleCount += 1
+      })
+
+      const requestUpdateSpy = sinon.spy(b1, 'requestUpdate')
+      try {
+        b1.click()
+        assert.isDefined(beforeToggleEvent)
+        if (beforeToggleEvent) {
+          assert.equal(beforeToggleEvent.oldState, 'selected')
+          assert.equal(beforeToggleEvent.newState, 'unselected')
+          assert.isTrue(beforeToggleEvent.defaultPrevented)
+        }
+        assert.isFalse(requestUpdateSpy.calledWith('selected'))
+      } finally {
+        requestUpdateSpy.restore()
+      }
+      assertToggleState(assert, b1, true)
+      assert.deepEqual(el.selectedButtons, [b1])
+      assert.equal(changeCount, 0)
+      assert.equal(directToggleCount, 0)
+      assert.equal(captureToggleCount, 0)
+      assert.equal(bubbledToggleCount, 0)
+
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.deepEqual(el.selectedButtons, [b1])
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('mandatory single-select switches selection when clicking a different button', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" required aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    const b2 = el.querySelector<UiButtonElement>('#b2')
+    assert.isNotNull(b1)
+    assert.isNotNull(b2)
+
+    if (b1 && b2) {
+      const events: UiButtonGroupChangeEvent[] = []
+      el.addEventListener('change', (e: Event) => {
+        events.push(e as UiButtonGroupChangeEvent)
+      })
+
+      b2.click()
+      await Promise.all([b1.updateComplete, b2.updateComplete])
+      assertToggleState(assert, b1, false)
+      assertToggleState(assert, b2, true)
+      assert.deepEqual(el.selectedButtons, [b2])
+      assert.equal(events.length, 1)
+      assert.equal(events[0]?.detail?.target, b2)
+
+      // Clicking the newly selected button keeps it selected without emitting another change event
+      b2.click()
+      await b2.updateComplete
+      assertToggleState(assert, b2, true)
+      assert.equal(events.length, 1)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('mandatory single-select preserves active button on Enter and Space re-activation', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" required aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    const b2 = el.querySelector<UiButtonElement>('#b2')
+    assert.isNotNull(b1)
+    assert.isNotNull(b2)
+
+    if (b1 && b2) {
+      const events: UiButtonGroupChangeEvent[] = []
+      el.addEventListener('change', (e: Event) => {
+        events.push(e as UiButtonGroupChangeEvent)
+      })
+
+      b1.focus()
+      assert.equal(document.activeElement, b1)
+
+      // Enter on already-selected button
+      b1.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true }))
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.equal(events.length, 0)
+
+      // Space on already-selected button
+      b1.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }))
+      b1.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }))
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.equal(events.length, 0)
+
+      // Navigate right to b2 and activate with Enter
+      b1.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      assert.equal(document.activeElement, b2)
+      b2.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true }))
+      await Promise.all([b1.updateComplete, b2.updateComplete])
+      assertToggleState(assert, b1, false)
+      assertToggleState(assert, b2, true)
+      assert.equal(events.length, 1)
+      assert.equal(events[0]?.detail?.target, b2)
+
+      // Re-activate b2 with Space
+      b2.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }))
+      b2.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }))
+      await b2.updateComplete
+      assertToggleState(assert, b2, true)
+      assert.equal(events.length, 1)
+    }
+  }).tags(['@md', '@button-group', '@a11y'])
+
+  test('mandatory single-select with no initial selection selects on first click and locks afterward', async ({
+    assert,
+  }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" required aria-label="Mode">
+        <ui-button id="b1" toggle>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    const b2 = el.querySelector<UiButtonElement>('#b2')
+    assert.isNotNull(b1)
+    assert.isNotNull(b2)
+
+    if (b1 && b2) {
+      assert.deepEqual(el.selectedButtons, [])
+      let changeCount = 0
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+
+      b1.click()
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.equal(changeCount, 1)
+
+      b1.click()
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.equal(changeCount, 1)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('non-mandatory single-select keeps toggle-off behavior', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    assert.isNotNull(b1)
+
+    if (b1) {
+      let changeCount = 0
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+
+      b1.click()
+      await b1.updateComplete
+      assertToggleState(assert, b1, false)
+      assert.deepEqual(el.selectedButtons, [])
+      assert.equal(changeCount, 1)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('multi-select keeps toggle-off behavior even when required is set', async ({ assert }) => {
+    const multi = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" multiple aria-label="Formatting">
+        <ui-button id="m1" toggle selected>Bold</ui-button>
+        <ui-button id="m2" toggle>Italic</ui-button>
+      </ui-button-group>
+    `)
+    const m1 = multi.querySelector<UiButtonElement>('#m1')
+    assert.isNotNull(m1)
+    if (m1) {
+      let changeCount = 0
+      multi.addEventListener('change', () => {
+        changeCount += 1
+      })
+      m1.click()
+      await m1.updateComplete
+      assertToggleState(assert, m1, false)
+      assert.equal(changeCount, 1)
+    }
+
+    const multiReq = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" multiple required aria-label="Formatting">
+        <ui-button id="mr1" toggle selected>Bold</ui-button>
+        <ui-button id="mr2" toggle>Italic</ui-button>
+      </ui-button-group>
+    `)
+    const mr1 = multiReq.querySelector<UiButtonElement>('#mr1')
+    assert.isNotNull(mr1)
+    if (mr1) {
+      let changeCount = 0
+      multiReq.addEventListener('change', () => {
+        changeCount += 1
+      })
+      mr1.click()
+      await mr1.updateComplete
+      assertToggleState(assert, mr1, false)
+      assert.equal(changeCount, 1)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('dynamic required toggle and standard required group enforce mandatory single-select', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="standard" aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    assert.isNotNull(b1)
+
+    if (b1) {
+      let changeCount = 0
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+
+      el.required = true
+      await el.updateComplete
+
+      b1.click()
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.equal(changeCount, 0)
+
+      el.required = false
+      await el.updateComplete
+
+      b1.click()
+      await b1.updateComplete
+      assertToggleState(assert, b1, false)
+      assert.equal(changeCount, 1)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('switching from multiple to single-select with required enforces and locks selection', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" multiple required aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle selected>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    const b2 = el.querySelector<UiButtonElement>('#b2')
+    assert.isNotNull(b1)
+    assert.isNotNull(b2)
+
+    if (b1 && b2) {
+      let toggleCount = 0
+      let changeCount = 0
+      b1.addEventListener('toggle', () => {
+        toggleCount += 1
+      })
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+
+      el.multiple = false
+      await Promise.all([el.updateComplete, b1.updateComplete, b2.updateComplete])
+
+      assertToggleState(assert, b1, true)
+      assertToggleState(assert, b2, false)
+      assert.deepEqual(el.selectedButtons, [b1])
+
+      b1.click()
+      await b1.updateComplete
+      assertToggleState(assert, b1, true)
+      assert.equal(toggleCount, 0)
+      assert.equal(changeCount, 0)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('mandatory single-select allows programmatic deselection', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" required aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    const b2 = el.querySelector<UiButtonElement>('#b2')
+    assert.isNotNull(b1)
+    assert.isNotNull(b2)
+
+    if (b1 && b2) {
+      let changeCount = 0
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+
+      b1.selected = false
+      await b1.updateComplete
+      assertToggleState(assert, b1, false)
+      assert.deepEqual(el.selectedButtons, [])
+
+      b2.click()
+      await b2.updateComplete
+      assertToggleState(assert, b2, true)
+      assert.equal(changeCount, 1)
+
+      b2.click()
+      await b2.updateComplete
+      assertToggleState(assert, b2, true)
+      assert.equal(changeCount, 1)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('non-toggle button inside required group does not alter selection or emit change', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" required aria-label="Mode">
+        <ui-button id="b1" toggle selected>Sandbox</ui-button>
+        <ui-button id="b2" toggle>Live</ui-button>
+        <ui-button id="action">Info</ui-button>
+      </ui-button-group>
+    `)
+    const b1 = el.querySelector<UiButtonElement>('#b1')
+    const action = el.querySelector<UiButtonElement>('#action')
+    assert.isNotNull(b1)
+    assert.isNotNull(action)
+
+    if (b1 && action) {
+      let changeCount = 0
+      el.addEventListener('change', () => {
+        changeCount += 1
+      })
+
+      action.click()
+      await Promise.all([b1.updateComplete, action.updateComplete])
+
+      assertToggleState(assert, b1, true)
+      assert.isFalse(action.selected)
+      assert.deepEqual(el.selectedButtons, [b1])
+      assert.equal(changeCount, 0)
+    }
+  }).tags(['@md', '@button-group'])
+
+  test('is accessible in mandatory single-select mode', async ({ assert }) => {
+    const el = await fixture<UiButtonGroupElement>(html`
+      <ui-button-group type="connected" required aria-label="Mode">
+        <ui-button toggle selected>Sandbox</ui-button>
+        <ui-button toggle>Live</ui-button>
+      </ui-button-group>
+    `)
+    await assert.isAccessible(el)
   }).tags(['@md', '@button-group', '@a11y'])
 })

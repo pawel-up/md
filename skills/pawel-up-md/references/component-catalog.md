@@ -42,7 +42,8 @@ MD3 button supporting 5 emphasis levels (`filled`, `tonal`, `elevated`, `outline
 
 **Events:**
 - `action` (`CustomEvent`): Dispatched when activated via click, `Enter`, or `Space`.
-- `toggle` (`Event`): Dispatched when a `toggle` button changes its `selected` state.
+- `beforetoggle` (`ToggleEvent`): Cancelable event dispatched when a `toggle` button is clicked, before its `selected` state changes. Calling `preventDefault()` aborts the state change and suppresses `toggle`.
+- `toggle` (`ToggleEvent`): Dispatched when a `toggle` button changes its `selected` state.
 - `change` (`Event`): Dispatched on state change.
 
 **Styling Hooks (CSS Custom Properties):**
@@ -99,6 +100,7 @@ MD3 Expressive button group container (`role="group"`). Automatically propagates
 |----------------------|------|---------|-------------|
 | `type` | `'standard' \| 'connected'` | `'standard'` | `'standard'` spaces buttons apart; `'connected'` joins buttons with a 2px gap, rounding outer group corners and morphing selected buttons into pills. |
 | `multiple` | `boolean` | `false` | When `false`, selecting one `toggle` button automatically deselects all others. When `true`, multiple buttons can be selected simultaneously. |
+| `required` | `boolean` | `false` | When `true` in single-select mode (`multiple` is `false`), cancels deselection of the active `toggle` button via `beforetoggle` (suppressing both `toggle` and `change`). Does not auto-select when initially empty, allows programmatic `button.selected = false` resets, and has no effect when `multiple` is `true`. |
 | `size` | `'xs' \| 's' \| 'm' \| 'l' \| 'xl'` | `'s'` | Propagated to all child `<ui-button>` elements. |
 | `shape` | `'round' \| 'square'` | `'round'` | Propagated to all child `<ui-button>` elements. |
 | `buttons` (readonly prop) | `UiButtonElement[]` | `[]` | All child `<ui-button>` elements. |
@@ -113,11 +115,12 @@ MD3 Expressive button group container (`role="group"`). Automatically propagates
 
 **Example Usage:**
 ```html
-<!-- Connected single-selection (MD3 Expressive Segmented Control) -->
+<!-- Connected mandatory single-selection (MD3 Expressive Segmented Control) -->
 <ui-button-group
   type="connected"
   size="s"
   shape="round"
+  required
   @change="${(e: CustomEvent<{ target: UiButtonElement }>) => {
     console.log('Toggled button:', e.detail.target.value, e.detail.target.selected)
   }}"

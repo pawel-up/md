@@ -68,6 +68,12 @@ export interface ButtonGroupEventMap {
  *   <ui-button toggle>Week</ui-button>
  *   <ui-button toggle>Month</ui-button>
  * </ui-button-group>
+ *
+ * <!-- Mandatory single-select connected group -->
+ * <ui-button-group type="connected" size="s" required aria-label="Mode">
+ *   <ui-button color="tonal" toggle selected>Sandbox</ui-button>
+ *   <ui-button color="tonal" toggle>Live</ui-button>
+ * </ui-button-group>
  * ```
  */
 export default class ButtonGroup extends LitElement implements TypedEvents<ButtonGroupEventMap> {
@@ -77,6 +83,17 @@ export default class ButtonGroup extends LitElement implements TypedEvents<Butto
    * @attribute
    */
   @property({ type: Boolean, reflect: true }) accessor multiple = false
+
+  /**
+   * When true in single-select mode (`multiple` is false), prevents deselecting
+   * the currently selected toggle button via user interaction by cancelling its
+   * `beforetoggle` event before `selected` mutates, suppressing both `toggle`
+   * and `change` events. Does not auto-select a button when none is initially
+   * selected, allows programmatic `button.selected = false` resets, and has no
+   * effect when `multiple` is true.
+   * @attribute
+   */
+  @property({ type: Boolean, reflect: true }) accessor required = false
 
   /**
    * The type of button group.
@@ -142,6 +159,13 @@ export default class ButtonGroup extends LitElement implements TypedEvents<Butto
   }
 
   /**
+   * Whether mandatory single-select mode is active (`required` without `multiple`).
+   */
+  protected get isMandatorySingleSelect(): boolean {
+    return !this.multiple && this.required
+  }
+
+  /**
    * Whether the element layout direction is right-to-left.
    */
   get isRtl(): boolean {
@@ -153,6 +177,7 @@ export default class ButtonGroup extends LitElement implements TypedEvents<Butto
 
   constructor() {
     super()
+    this.addEventListener('beforetoggle', this.handleBeforeToggle.bind(this))
     this.addEventListener('toggle', this.handleToggle.bind(this))
     this.addEventListener('focusin', this.handleFocusIn.bind(this))
     this.addEventListener('keydown', this.handleKeyDown.bind(this))
@@ -213,22 +238,38 @@ export default class ButtonGroup extends LitElement implements TypedEvents<Butto
   }
 
   /**
+   * Handles cancelable `beforetoggle` events from child toggle buttons.
+   * In mandatory single-select mode (`required` without `multiple`), cancels
+   * deselection attempts before the button mutates `selected` or emits `toggle`.
+   */
+  protected handleBeforeToggle(e: Event): void {
+    const target = e.target
+    if (!(target instanceof UiButtonElement) || !this.buttons.includes(target)) {
+      return
+    }
+    if (this.isMandatorySingleSelect && e instanceof ToggleEvent && e.newState === 'unselected') {
+      e.preventDefault()
+    }
+  }
+
+  /**
    * Handles toggle events bubbling up from child buttons for instant selection changes.
    */
   protected handleToggle(e: Event): void {
     const target = e.target
-    if (target instanceof UiButtonElement && this.buttons.includes(target)) {
-      if (target.selected) {
-        this.activate(target)
-      }
-      this.dispatchEvent(
-        new CustomEvent<UiButtonGroupChangeDetail>('change', {
-          bubbles: true,
-          composed: true,
-          detail: { target },
-        })
-      )
+    if (!(target instanceof UiButtonElement) || !this.buttons.includes(target)) {
+      return
     }
+    if (target.selected) {
+      this.activate(target)
+    }
+    this.dispatchEvent(
+      new CustomEvent<UiButtonGroupChangeDetail>('change', {
+        bubbles: true,
+        composed: true,
+        detail: { target },
+      })
+    )
   }
 
   /**

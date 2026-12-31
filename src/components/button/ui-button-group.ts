@@ -36,6 +36,12 @@ import styles from './internals/group.styles.js'
  *   <ui-button toggle>Option 3</ui-button>
  * </ui-button-group>
  *
+ * <!-- Mandatory single-select connected group -->
+ * <ui-button-group type="connected" size="s" required aria-label="Mode">
+ *   <ui-button color="tonal" toggle selected>Sandbox</ui-button>
+ *   <ui-button color="tonal" toggle>Live</ui-button>
+ * </ui-button-group>
+ *
  * <!-- Standard group with spacing -->
  * <ui-button-group type="standard" size="m">
  *   <ui-button color="tonal">Action 1</ui-button>

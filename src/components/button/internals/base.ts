@@ -20,6 +20,11 @@ export type MdButtonSize = 'xs' | 's' | 'm' | 'l' | 'xl'
  * @slot icon - A slot for the icon element
  * @slot - The default slot for the label
  * @attribute {string} form - The form associated with this element when the element is outside the form.
+ * @fires {ToggleEvent} beforetoggle - Cancelable event fired when the `toggle` property is true and the button
+ *                                     is clicked, before its `selected` state changes. Calling `preventDefault()`
+ *                                     aborts the state change and suppresses the `toggle` event.
+ *                                     The event's `newState` and `oldState` properties (string values: 'selected' or
+ *                                     'unselected') detail the pending selection change.
  * @fires {ToggleEvent} toggle - Fired when the `toggle` property is true and the button is clicked,
  *                               changing its selection state.
  *                               The event's `newState` and `oldState` properties (string values: 'selected' or
@@ -257,20 +262,41 @@ export default class BaseButton extends UiElement {
     }
 
     if (this.toggle) {
-      this.selected = !this.selected
-      const e = new ToggleEvent('toggle', {
-        bubbles: true,
-        composed: true,
-        newState: this.selected ? 'selected' : 'unselected',
-        oldState: this.selected ? 'unselected' : 'selected',
-      })
-      this.dispatchEvent(e)
+      this.performToggle()
     }
     this.handlePopoverAction()
     // Delegate to ActionController to properly end the press and reset phase
     // state; this removes the 'pressed' class via endPress() and ensures
     // subsequent pointerdown events work again.
     super.handleClick(e)
+  }
+
+  /**
+   * Dispatches a cancelable `beforetoggle` event and, unless cancelled, flips `selected`
+   * and dispatches the `toggle` event.
+   */
+  protected performToggle(): void {
+    const nextSelected = !this.selected
+    const oldState = this.selected ? 'selected' : 'unselected'
+    const newState = nextSelected ? 'selected' : 'unselected'
+    const beforeToggle = new ToggleEvent('beforetoggle', {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      newState,
+      oldState,
+    })
+    if (!this.dispatchEvent(beforeToggle)) {
+      return
+    }
+    this.selected = nextSelected
+    const toggleEvent = new ToggleEvent('toggle', {
+      bubbles: true,
+      composed: true,
+      newState,
+      oldState,
+    })
+    this.dispatchEvent(toggleEvent)
   }
 
   protected setupPopoverTarget(): void {

@@ -99,6 +99,23 @@ const color = ref('filled')
             <ui-button :color="color" toggle="true"><ui-icon slot="icon">edit</ui-icon>Label</ui-button>
           </ui-button-group>
         </div>
+
+        <h4 class="title-medium">Mandatory single selection</h4>
+        <div class="demo-row">
+          <ui-button-group
+            type="connected"
+            :size="size"
+            :shape="shape"
+            required
+            aria-label="Mandatory single selection"
+          >
+            <ui-button :color="color" toggle selected><ui-icon slot="icon">edit</ui-icon>Option 1</ui-button>
+            <ui-button :color="color" toggle><ui-icon slot="icon">edit</ui-icon>Option 2</ui-button>
+            <ui-button :color="color" toggle><ui-icon slot="icon">edit</ui-icon>Option 3</ui-button>
+            <ui-button :color="color" toggle><ui-icon slot="icon">edit</ui-icon>Option 4</ui-button>
+            <ui-button :color="color" toggle><ui-icon slot="icon">edit</ui-icon>Option 5</ui-button>
+          </ui-button-group>
+        </div>
       </div>
     </section>
 

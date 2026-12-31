@@ -165,7 +165,7 @@ Always import individual component modules using their subpath export (`@pawel-u
 | Category | Element Tag | Subpath Import | Key Attributes / Features |
 |----------|-------------|----------------|---------------------------|
 | **Actions** | `<ui-button>` | `@pawel-up/md/button/ui-button.js` | `color` (`filled`\|`tonal`\|`elevated`\|`outlined`\|`text`), `size` (`xs`\|`s`\|`m`\|`l`\|`xl`), `shape` (`round`\|`square`), `toggle`, `selected`, `destructive`, `trailingicon`, `popovertarget` |
-| **Actions** | `<ui-button-group>` | `@pawel-up/md/button/ui-button-group.js` | `type` (`standard`\|`connected`), `multiple`, `size` (`xs`–`xl`), `shape` (`round`\|`square`); manages child `<ui-button>` states & roving tabindex |
+| **Actions** | `<ui-button-group>` | `@pawel-up/md/button/ui-button-group.js` | `type` (`standard`\|`connected`), `multiple`, `required`, `size` (`xs`–`xl`), `shape` (`round`\|`square`); manages child `<ui-button>` states & roving tabindex |
 | **Actions** | `<ui-icon-button>` | `@pawel-up/md/icon-button/ui-icon-button.js` | `color` (`standard`\|`filled`\|`tonal`\|`outlined`\|`elevated`), `width` (`default`\|`narrow`\|`wide`), `size` (`xs`–`xl`), `shape`, `toggle`, `selected`; `selected` slot |
 | **Actions** | `<ui-fab>` | `@pawel-up/md/fab/ui-fab.js` | `placement` (`bottom-end`\|`bottom-start`\|`top-start`\|`top-end`\|`inline`), `open`; composable trigger + `slot="menu"` speed-dial actions |
 | **Actions** | `<ui-segmented-button-set>` | `@pawel-up/md/segmented-button/ui-segmented-button-set.js` | `multiselect`; legacy MD3 segmented button container |
@@ -225,15 +225,16 @@ Full component APIs, slots, events, and examples: [`references/component-catalog
 
 ### 1. Button Groups (`<ui-button-group>` + `<ui-button>`)
 
-`<ui-button-group>` manages layout (`standard` spaced vs `connected` 2px-gap segmented), `size` (`xs`–`xl`), `shape` (`round`\|`square`), roving `tabindex`, keyboard arrow navigation, and selection state (`multiple`). Add `toggle` to child `<ui-button>` elements to enable selection.
+`<ui-button-group>` manages layout (`standard` spaced vs `connected` 2px-gap segmented), `size` (`xs`–`xl`), `shape` (`round`\|`square`), roving `tabindex`, keyboard arrow navigation, and selection state (`multiple`, `required`). Add `toggle` to child `<ui-button>` elements to enable selection, and add `required` for mandatory single-select (prevents deselecting the active button and suppresses redundant `change` events).
 
 ```html
-<!-- Connected single-select button group -->
+<!-- Connected mandatory single-select button group -->
 <ui-button-group
   type="connected"
   size="m"
   shape="round"
-  @change="${(e: CustomEvent<{ target: HTMLElement }>) => console.log('Toggled:', e.detail.target)}"
+  required
+  @change="${(e: CustomEvent<{ target: UiButtonElement }>) => console.log('Toggled:', e.detail.target)}"
 >
   <ui-button color="tonal" toggle selected>
     <ui-icon slot="icon">calendar_view_day</ui-icon>
